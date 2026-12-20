@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Packages a compiled Jellyfin plugin into a release zip and updates manifest.json.
 
-Uses only the Python standard library so it runs cleanly in minimal CI images.
+Uses only the Python standard library so it runs cleanly on GitHub Actions runners.
 """
 
 from __future__ import annotations
@@ -86,13 +86,9 @@ def compute_md5(path: pathlib.Path) -> str:
     return digest.hexdigest()
 
 
-def fetch_existing_manifest(url: str, job_token: str) -> list[dict]:
-    """Download the previously published manifest.json if it exists."""
-    headers: dict[str, str] = {}
-    if job_token:
-        headers["JOB-TOKEN"] = job_token
-
-    request = urllib.request.Request(url, headers=headers)
+def fetch_existing_manifest(url: str) -> list[dict]:
+    """Download the previously published manifest.json from the latest GitHub Release if it exists."""
+    request = urllib.request.Request(url, headers={"User-Agent": "jellyfin-pause-timeout-ci"})
     try:
         with urllib.request.urlopen(request, timeout=15) as response:
             payload = json.loads(response.read().decode("utf-8"))
@@ -128,14 +124,14 @@ def main() -> int:
     dist_dir = pathlib.Path(os.environ.get("DIST_DIR", "dist"))
     package_name = os.environ.get("PACKAGE_NAME", "jellyfin-plugin-pausetimeout")
 
-    ci_tag = os.environ.get("CI_COMMIT_TAG", "").strip()
-    ci_api_v4_url = os.environ.get("CI_API_V4_URL", "").rstrip("/")
-    ci_project_id = os.environ.get("CI_PROJECT_ID", "").strip()
-    ci_job_token = os.environ.get("CI_JOB_TOKEN", "").strip()
+    github_repo = os.environ.get("GITHUB_REPOSITORY", "").strip()
+    release_tag = os.environ.get("RELEASE_TAG", "").strip()
+    github_output = os.environ.get("GITHUB_OUTPUT", "").strip()
 
     meta = parse_build_yaml(build_yaml_path)
-    raw_version = ci_tag if ci_tag else str(meta.get("version", "1.0.0.0"))
+    raw_version = release_tag if release_tag else str(meta.get("version", "1.0.0.0"))
     version = normalize_version(raw_version)
+    tag_name = release_tag if release_tag else f"v{version}"
 
     artifacts = meta.get("artifacts", [])
     if not isinstance(artifacts, list) or not artifacts:
@@ -173,11 +169,10 @@ def main() -> int:
 
     checksum = compute_md5(zip_path)
 
-    if ci_api_v4_url and ci_project_id:
-        base_package_url = f"{ci_api_v4_url}/projects/{ci_project_id}/packages/generic/{package_name}"
-        source_url = f"{base_package_url}/{version}/{zip_filename}"
-        manifest_url = f"{base_package_url}/latest/manifest.json"
-        existing_manifest = fetch_existing_manifest(manifest_url, ci_job_token)
+    if github_repo:
+        source_url = f"https://github.com/{github_repo}/releases/download/{tag_name}/{zip_filename}"
+        manifest_url = f"https://github.com/{github_repo}/releases/latest/download/manifest.json"
+        existing_manifest = fetch_existing_manifest(manifest_url)
     else:
         source_url = zip_filename
         manifest_url = "manifest.json"
@@ -228,18 +223,31 @@ def main() -> int:
     manifest_path = dist_dir / "manifest.json"
     manifest_path.write_text(json.dumps(existing_manifest, indent=2) + "\n", encoding="utf-8")
 
-    release_env = dist_dir / "release.env"
-    release_env.write_text(
-        "\n".join([
-            f"RELEASE_VERSION={version}",
-            f"ZIP_FILENAME={zip_filename}",
-            f"ZIP_CHECKSUM={checksum}",
-            f"PACKAGE_URL={source_url}",
-            f"META_URL={ci_api_v4_url}/projects/{ci_project_id}/packages/generic/{package_name}/{version}/meta.json" if (ci_api_v4_url and ci_project_id) else "META_URL=meta.json",
-            f"MANIFEST_URL={manifest_url}",
-        ]) + "\n",
+    metadata_path = dist_dir / "release-metadata.json"
+    metadata_path.write_text(
+        json.dumps(
+            {
+                "version": version,
+                "tag": tag_name,
+                "zipFilename": zip_filename,
+                "checksum": checksum,
+                "sourceUrl": source_url,
+                "manifestUrl": manifest_url,
+            },
+            indent=2,
+        )
+        + "\n",
         encoding="utf-8",
     )
+
+    if github_output:
+        with pathlib.Path(github_output).open("a", encoding="utf-8") as handle:
+            handle.write(f"version={version}\n")
+            handle.write(f"tag={tag_name}\n")
+            handle.write(f"zip_filename={zip_filename}\n")
+            handle.write(f"checksum={checksum}\n")
+            handle.write(f"source_url={source_url}\n")
+            handle.write(f"manifest_url={manifest_url}\n")
 
     print(f"Packaged {zip_filename} (version={version}, md5={checksum})")
     return 0

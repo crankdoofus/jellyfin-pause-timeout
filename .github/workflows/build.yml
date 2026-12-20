@@ -1,0 +1,115 @@
+name: Build and Release
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - "v*"
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  SOLUTION_FILE: Jellyfin.Plugin.PauseTimeout.sln
+  BUILD_YAML: build.yaml
+  OUTPUT_DIR: Jellyfin.Plugin.PauseTimeout/bin/Release/net10.0
+  DIST_DIR: dist
+  PACKAGE_NAME: jellyfin-plugin-pausetimeout
+  DOTNET_NOLOGO: "true"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "true"
+
+jobs:
+  build:
+    name: Build & Package
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Restore dependencies
+        run: dotnet restore "$SOLUTION_FILE"
+
+      - name: Build plugin (Release)
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          VERSION_ARGS=""
+          if [ "$REF_TYPE" = "tag" ] && echo "$REF_NAME" | grep -Eq '^v?[0-9]+\.[0-9]+\.[0-9]+(\.[0-9]+)?$'; then
+            RAW_VER="${REF_NAME#v}"
+            DOT_COUNT=$(echo "$RAW_VER" | tr -cd '.' | wc -c)
+            if [ "$DOT_COUNT" -eq 2 ]; then
+              ASSEMBLY_VER="${RAW_VER}.0"
+            else
+              ASSEMBLY_VER="$RAW_VER"
+            fi
+            VERSION_ARGS="-p:Version=${ASSEMBLY_VER} -p:AssemblyVersion=${ASSEMBLY_VER} -p:FileVersion=${ASSEMBLY_VER}"
+            echo "Building tagged version: ${ASSEMBLY_VER}"
+          fi
+          dotnet build "$SOLUTION_FILE" -c Release --no-restore $VERSION_ARGS
+
+      - name: Package plugin & generate manifest.json
+        env:
+          RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: python3 scripts/package_plugin.py
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: plugin-dist
+          path: ${{ env.DIST_DIR }}/
+          retention-days: 30
+
+  release:
+    name: Publish GitHub Release
+    runs-on: ubuntu-latest
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    permissions:
+      contents: write
+    steps:
+      - name: Download build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: plugin-dist
+          path: dist
+
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG_NAME: ${{ github.ref_name }}
+        run: |
+          VERSION=$(python3 -c "import json; print(json.load(open('dist/release-metadata.json'))['version'])")
+          ZIP_FILENAME=$(python3 -c "import json; print(json.load(open('dist/release-metadata.json'))['zipFilename'])")
+          CHECKSUM=$(python3 -c "import json; print(json.load(open('dist/release-metadata.json'))['checksum'])")
+          MANIFEST_URL=$(python3 -c "import json; print(json.load(open('dist/release-metadata.json'))['manifestUrl'])")
+
+          NOTES_FILE=$(mktemp)
+          cat > "$NOTES_FILE" <<EOF
+          Release **v${VERSION}** for Jellyfin **12.x** (\`net10.0\`, ABI \`12.0.0.0\`).
+
+          - **Package**: \`${ZIP_FILENAME}\`
+          - **MD5 Checksum**: \`${CHECKSUM}\`
+          - **Jellyfin Repository URL**: ${MANIFEST_URL}
+          EOF
+
+          if gh release view "$TAG_NAME" >/dev/null 2>&1; then
+            gh release upload "$TAG_NAME" "dist/${ZIP_FILENAME}" dist/meta.json dist/manifest.json --clobber
+            gh release edit "$TAG_NAME" --title "Pause Timeout v${VERSION}" --notes-file "$NOTES_FILE"
+          else
+            gh release create "$TAG_NAME" "dist/${ZIP_FILENAME}" dist/meta.json dist/manifest.json \
+              --title "Pause Timeout v${VERSION}" \
+              --notes-file "$NOTES_FILE" \
+              --latest
+          fi

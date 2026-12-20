@@ -54,15 +54,12 @@ Jellyfin.Plugin.PauseTimeout/bin/Release/net10.0/Jellyfin.Plugin.PauseTimeout.dl
 3. Restart Jellyfin.
 4. Configure under **Dashboard → Plugins → Pause Timeout**.
 
-## GitLab CI & Publishing
+## GitHub Actions & Publishing
 
-The repository includes [.gitlab-ci.yml](.gitlab-ci.yml) and [scripts/package_plugin.py](scripts/package_plugin.py) to compile, package, and publish the plugin automatically:
+The repository includes [.github/workflows/build.yml](.github/workflows/build.yml) and [scripts/package_plugin.py](scripts/package_plugin.py) to compile, package, and publish releases automatically:
 
-1. **`build`** (`mcr.microsoft.com/dotnet/sdk:10.0`): Restores and compiles `Jellyfin.Plugin.PauseTimeout.sln` in `Release`. On version tags (`vX.Y.Z` or `vX.Y.Z.W`), overrides `Version`, `AssemblyVersion`, and `FileVersion` to match the tag.
-2. **`package`** (`python:3.12-alpine`): Generates `meta.json`, builds `jellyfin-plugin-pausetimeout_<version>.zip`, computes its MD5 checksum, and merges the release into `manifest.json`.
-3. **`publish_package`** (`curlimages/curl:latest`): Uploads the `.zip`, `meta.json`, and `latest/manifest.json` to the **GitLab Generic Package Registry** using `CI_JOB_TOKEN` (automatic on `v*` tags, manual on the default branch).
-4. **`pages`** (`alpine:latest`): Publishes `manifest.json` to **GitLab Pages** (automatic on `v*` tags, manual on the default branch).
-5. **`release`** (`release-cli`): Creates a GitLab Release on `v*` tags with links to the zip, `meta.json`, and `manifest.json`.
+1. **`build`** (`ubuntu-latest`): Sets up the .NET 10 SDK, restores and builds `Jellyfin.Plugin.PauseTimeout.sln` in `Release` (overriding `Version`, `AssemblyVersion`, and `FileVersion` on `v*` tags), generates `meta.json`, builds `jellyfin-plugin-pausetimeout_<version>.zip`, computes its MD5 checksum, merges the release into `manifest.json`, and uploads `dist/` as a workflow artifact.
+2. **`release`** (`ubuntu-latest`, `v*` tags only): Creates or updates the GitHub Release via `gh release` using `GITHUB_TOKEN` and attaches the `.zip`, `meta.json`, and `manifest.json`.
 
 ### Publishing a Release
 
@@ -71,7 +68,8 @@ git tag v1.1.0
 git push origin v1.1.0
 ```
 
-Once published on a **public** GitLab project, add either URL under **Dashboard → Plugins → Repositories**:
+Once a release is published on a **public** GitHub repository, add this URL under **Dashboard → Plugins → Repositories**:
 
-- **GitLab Pages**: `https://<namespace>.gitlab.io/<project>/manifest.json`
-- **Generic Package Registry**: `https://gitlab.com/api/v4/projects/<project-id>/packages/generic/jellyfin-plugin-pausetimeout/latest/manifest.json`
+```text
+https://github.com/crankdoofus/jellyfin-pause-timeout/releases/latest/download/manifest.json
+```
