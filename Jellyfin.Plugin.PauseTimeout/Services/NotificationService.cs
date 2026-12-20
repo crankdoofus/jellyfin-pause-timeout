@@ -23,7 +23,12 @@ public sealed class NotificationService
     private static readonly HashSet<string> ValidNtfyPriorities = new(StringComparer.OrdinalIgnoreCase)
     {
         "min",
-        "low",
+        "low",// ... existing code ...
+public async Task<IActionResult> PauseMedia(int itemId, CancellationToken cancellationToken = default)
+{
+    // Your implementation here
+}
+// ... rest of the file ...
         "default",
         "high",
         "max"
