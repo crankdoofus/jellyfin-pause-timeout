@@ -1,0 +1,151 @@
+stages:
+  - build
+  - package
+  - publish
+  - release
+
+workflow:
+  rules:
+    - if: '$CI_COMMIT_TAG'
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS'
+      when: never
+    - if: '$CI_COMMIT_BRANCH'
+
+variables:
+  SOLUTION_FILE: "Jellyfin.Plugin.PauseTimeout.sln"
+  BUILD_YAML: "build.yaml"
+  OUTPUT_DIR: "Jellyfin.Plugin.PauseTimeout/bin/Release/net10.0"
+  DIST_DIR: "dist"
+  PACKAGE_NAME: "jellyfin-plugin-pausetimeout"
+  DOTNET_NOLOGO: "true"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "true"
+  NUGET_PACKAGES: "${CI_PROJECT_DIR}/.nuget/packages"
+
+build:
+  stage: build
+  image: mcr.microsoft.com/dotnet/sdk:10.0
+  cache:
+    key: "nuget-${CI_COMMIT_REF_SLUG}"
+    paths:
+      - .nuget/packages/
+    fallback_keys:
+      - "nuget-${CI_DEFAULT_BRANCH}"
+  script:
+    - |
+      VERSION_ARGS=""
+      if [ -n "${CI_COMMIT_TAG:-}" ] && echo "$CI_COMMIT_TAG" | grep -Eq '^v?[0-9]+\.[0-9]+\.[0-9]+(\.[0-9]+)?$'; then
+        RAW_VER="${CI_COMMIT_TAG#v}"
+        DOT_COUNT=$(echo "$RAW_VER" | tr -cd '.' | wc -c)
+        if [ "$DOT_COUNT" -eq 2 ]; then
+          ASSEMBLY_VER="${RAW_VER}.0"
+        else
+          ASSEMBLY_VER="$RAW_VER"
+        fi
+        VERSION_ARGS="-p:Version=${ASSEMBLY_VER} -p:AssemblyVersion=${ASSEMBLY_VER} -p:FileVersion=${ASSEMBLY_VER}"
+        echo "Building tagged version: ${ASSEMBLY_VER}"
+      fi
+      dotnet restore "$SOLUTION_FILE"
+      dotnet build "$SOLUTION_FILE" -c Release --no-restore $VERSION_ARGS
+  artifacts:
+    name: "build-${CI_COMMIT_REF_SLUG}"
+    expire_in: 1 week
+    paths:
+      - "${OUTPUT_DIR}/Jellyfin.Plugin.PauseTimeout.dll"
+
+package:
+  stage: package
+  image: python:3.12-alpine
+  needs:
+    - job: build
+      artifacts: true
+  script:
+    - python3 scripts/package_plugin.py
+    - cat "${DIST_DIR}/release.env"
+    - cat "${DIST_DIR}/manifest.json"
+  artifacts:
+    name: "dist-${CI_COMMIT_REF_SLUG}"
+    expire_in: 30 days
+    paths:
+      - "${DIST_DIR}/"
+    reports:
+      dotenv: "${DIST_DIR}/release.env"
+
+publish_package:
+  stage: publish
+  image: curlimages/curl:latest
+  needs:
+    - job: package
+      artifacts: true
+  rules:
+    - if: '$CI_COMMIT_TAG =~ /^v[0-9]+\.[0-9]+\.[0-9]+(\.[0-9]+)?$/'
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+      when: manual
+      allow_failure: true
+  script:
+    - |
+      BASE_URL="${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/${PACKAGE_NAME}"
+      curl --fail --show-error --silent \
+        --header "JOB-TOKEN: ${CI_JOB_TOKEN}" \
+        --upload-file "${DIST_DIR}/${ZIP_FILENAME}" \
+        "${BASE_URL}/${RELEASE_VERSION}/${ZIP_FILENAME}"
+      curl --fail --show-error --silent \
+        --header "JOB-TOKEN: ${CI_JOB_TOKEN}" \
+        --upload-file "${DIST_DIR}/meta.json" \
+        "${BASE_URL}/${RELEASE_VERSION}/meta.json"
+      curl --fail --show-error --silent \
+        --header "JOB-TOKEN: ${CI_JOB_TOKEN}" \
+        --upload-file "${DIST_DIR}/manifest.json" \
+        "${BASE_URL}/latest/manifest.json"
+      echo "Published ${ZIP_FILENAME} and updated manifest.json"
+
+pages:
+  stage: publish
+  image: alpine:latest
+  needs:
+    - job: package
+      artifacts: true
+  rules:
+    - if: '$CI_COMMIT_TAG =~ /^v[0-9]+\.[0-9]+\.[0-9]+(\.[0-9]+)?$/'
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+      when: manual
+      allow_failure: true
+  script:
+    - mkdir -p public
+    - cp "${DIST_DIR}/manifest.json" public/manifest.json
+  artifacts:
+    paths:
+      - public
+
+release:
+  stage: release
+  image: registry.gitlab.com/gitlab-org/release-cli:latest
+  needs:
+    - job: package
+      artifacts: true
+    - job: publish_package
+      artifacts: false
+  rules:
+    - if: '$CI_COMMIT_TAG =~ /^v[0-9]+\.[0-9]+\.[0-9]+(\.[0-9]+)?$/'
+  script:
+    - echo "Creating GitLab release for ${CI_COMMIT_TAG} (v${RELEASE_VERSION})"
+  release:
+    tag_name: "$CI_COMMIT_TAG"
+    name: "Pause Timeout v${RELEASE_VERSION}"
+    description: |
+      Release **v${RELEASE_VERSION}** for Jellyfin **12.x** (`net10.0`, ABI `12.0.0.0`).
+
+      - **Package**: `${ZIP_FILENAME}`
+      - **MD5 Checksum**: `${ZIP_CHECKSUM}`
+      - **Jellyfin Repository URL (Package Registry)**: `${MANIFEST_URL}`
+    assets:
+      links:
+        - name: "${ZIP_FILENAME}"
+          url: "${PACKAGE_URL}"
+          link_type: package
+        - name: "meta.json"
+          url: "${META_URL}"
+          link_type: other
+        - name: "manifest.json"
+          url: "${MANIFEST_URL}"
+          link_type: other

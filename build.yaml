@@ -1,0 +1,26 @@
+---
+name: "Pause Timeout"
+guid: "d9763fcc-9417-4b2a-a208-30e82e42ed79"
+version: "1.1.0.0"
+targetAbi: "12.0.0.0"
+framework: "net10.0"
+owner: "jvirdi"
+overview: "Stops playback sessions that have been paused longer than a configured timeout, with on-screen warnings, granular filters, overrides, schedules, and multi-channel notifications."
+description: >
+  Monitors active Jellyfin playback sessions in-process and stops sessions
+  that remain paused past the configured timeout limit. Supports on-screen
+  warning and stop messages, transcoding-only mode, user/client/device
+  allow/deny lists, per-user/client/device timeout overrides, Live TV and
+  media type filtering, enforcement schedules, notification quiet hours,
+  active session management, and ntfy, Telegram, Webhook, Discord, Gotify,
+  and Pushover notifications.
+category: "General"
+artifacts:
+  - "Jellyfin.Plugin.PauseTimeout.dll"
+changelog: >
+  Added on-screen warning and stop messages, transcoding-only filtering,
+  user/client/device include/exclude lists, per-target timeout overrides,
+  granular media type and Live TV limits, schedules and quiet hours,
+  notification templates, ntfy auth/tags/headers, Webhook/Discord/Gotify/Pushover
+  channels, test notification endpoint, active paused sessions dashboard view,
+  and once-per-pause dry-run logging.

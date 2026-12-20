@@ -1,0 +1,1035 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>Pause Timeout</title>
+</head>
+<body>
+    <div id="PauseTimeoutConfigPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-input,emby-button,emby-select,emby-checkbox">
+        <style>
+            #PauseTimeoutConfigPage .pt-card {
+                border: 1px solid rgba(255, 255, 255, 0.12);
+                border-radius: 6px;
+                padding: 1em 1.25em;
+                margin-bottom: 1.25em;
+                background: rgba(255, 255, 255, 0.03);
+            }
+            #PauseTimeoutConfigPage .pt-table {
+                width: 100%;
+                border-collapse: collapse;
+                margin-top: 0.75em;
+                font-size: 0.92em;
+            }
+            #PauseTimeoutConfigPage .pt-table th,
+            #PauseTimeoutConfigPage .pt-table td {
+                text-align: left;
+                padding: 0.5em 0.6em;
+                border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+                vertical-align: middle;
+            }
+            #PauseTimeoutConfigPage .pt-row-grid {
+                display: grid;
+                grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+                gap: 0.75em 1.25em;
+            }
+            #PauseTimeoutConfigPage details.pt-channel {
+                border: 1px solid rgba(255, 255, 255, 0.12);
+                border-radius: 6px;
+                padding: 0.75em 1em;
+                margin-bottom: 0.75em;
+                background: rgba(255, 255, 255, 0.02);
+            }
+            #PauseTimeoutConfigPage details.pt-channel summary {
+                cursor: pointer;
+                font-weight: 600;
+                padding: 0.25em 0;
+            }
+            #PauseTimeoutConfigPage .pt-actions {
+                display: flex;
+                gap: 0.5em;
+                flex-wrap: wrap;
+                align-items: center;
+            }
+            #PauseTimeoutConfigPage .pt-badge {
+                display: inline-block;
+                padding: 0.15em 0.5em;
+                border-radius: 4px;
+                font-size: 0.8em;
+                background: rgba(255, 255, 255, 0.12);
+                margin-right: 0.25em;
+            }
+            #PauseTimeoutConfigPage .pt-badge-warn {
+                background: rgba(230, 126, 34, 0.35);
+            }
+            #PauseTimeoutConfigPage .pt-badge-ok {
+                background: rgba(46, 204, 113, 0.3);
+            }
+            #PauseTimeoutConfigPage .pt-badge-err {
+                background: rgba(231, 76, 60, 0.35);
+            }
+            #PauseTimeoutConfigPage textarea.pt-textarea {
+                width: 100%;
+                min-height: 4.5em;
+                box-sizing: border-box;
+                padding: 0.55em 0.7em;
+                background: rgba(0, 0, 0, 0.25);
+                color: inherit;
+                border: 1px solid rgba(255, 255, 255, 0.2);
+                border-radius: 4px;
+                font-family: monospace;
+                font-size: 0.9em;
+            }
+            #PauseTimeoutConfigPage .pt-muted {
+                opacity: 0.75;
+                font-size: 0.9em;
+            }
+            #PauseTimeoutConfigPage .pt-override-row {
+                display: grid;
+                grid-template-columns: 140px 1fr 130px auto;
+                gap: 0.6em;
+                align-items: center;
+                margin-bottom: 0.6em;
+            }
+            #PauseTimeoutConfigPage .pt-test-results {
+                margin-top: 0.75em;
+            }
+        </style>
+
+        <div data-role="content">
+            <div class="content-primary">
+                <!-- Active Paused Sessions Panel -->
+                <div class="pt-card">
+                    <div class="sectionTitleContainer flex align-items-center" style="justify-content: space-between; flex-wrap: wrap; gap: 0.5em;">
+                        <h2 class="sectionTitle" style="margin: 0;">Active Paused Sessions</h2>
+                        <div class="pt-actions">
+                            <label class="emby-checkbox-label" style="margin: 0;">
+                                <input id="AutoRefreshSessions" type="checkbox" is="emby-checkbox" checked />
+                                <span>Auto-refresh (5s)</span>
+                            </label>
+                            <button id="RefreshSessionsBtn" is="emby-button" type="button" class="raised emby-button">
+                                <span>Refresh</span>
+                            </button>
+                        </div>
+                    </div>
+                    <div id="SessionsStatus" class="pt-muted" style="margin-top: 0.5em;">Loading active paused sessions...</div>
+                    <div style="overflow-x: auto;">
+                        <table id="SessionsTable" class="pt-table" style="display: none;">
+                            <thead>
+                                <tr>
+                                    <th>User</th>
+                                    <th>Item</th>
+                                    <th>Device / Client</th>
+                                    <th>Type / Method</th>
+                                    <th>Elapsed / Limit</th>
+                                    <th>Remaining</th>
+                                    <th>Flags</th>
+                                    <th>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="SessionsTableBody"></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <form id="PauseTimeoutConfigForm">
+                    <!-- Core Settings -->
+                    <div class="pt-card">
+                        <h2 class="sectionTitle">Core Settings</h2>
+                        <div class="pt-row-grid">
+                            <div class="inputContainer">
+                                <label class="inputLabel inputLabelUnfocused" for="PauseLimitSeconds">Default Pause Limit (seconds)</label>
+                                <input id="PauseLimitSeconds" name="PauseLimitSeconds" type="number" min="0" step="1" is="emby-input" required />
+                                <div class="fieldDescription">Stop playback after remaining paused this long (default: 180 = 3m).</div>
+                            </div>
+                            <div class="inputContainer">
+                                <label class="inputLabel inputLabelUnfocused" for="PollIntervalSeconds">Check Interval (seconds)</label>
+                                <input id="PollIntervalSeconds" name="PollIntervalSeconds" type="number" min="5" step="1" is="emby-input" required />
+                                <div class="fieldDescription">How often sessions are evaluated (min: 5s, default: 15s).</div>
+                            </div>
+                        </div>
+
+                        <div class="checkboxContainer checkboxContainer-withDescription">
+                            <label class="emby-checkbox-label">
+                                <input id="OnlyTranscoding" type="checkbox" is="emby-checkbox" />
+                                <span>Only stop transcoding sessions</span>
+                            </label>
+                            <div class="fieldDescription checkboxFieldDescription">Leave Direct Play and Direct Stream paused sessions untouched.</div>
+                        </div>
+
+                        <div class="checkboxContainer checkboxContainer-withDescription">
+                            <label class="emby-checkbox-label">
+                                <input id="DryRun" type="checkbox" is="emby-checkbox" />
+                                <span>Dry run mode</span>
+                            </label>
+                            <div class="fieldDescription checkboxFieldDescription">Log actions without sending Stop commands or client pop-ups.</div>
+                        </div>
+
+                        <div class="checkboxContainer checkboxContainer-withDescription">
+                            <label class="emby-checkbox-label">
+                                <input id="DryRunLogOncePerPause" type="checkbox" is="emby-checkbox" />
+                                <span>Dry run: log only once per pause</span>
+                            </label>
+                            <div class="fieldDescription checkboxFieldDescription">Reduces log noise by logging each timed-out pause once until resumed or reset.</div>
+                        </div>
+
+                        <div class="checkboxContainer checkboxContainer-withDescription">
+                            <label class="emby-checkbox-label">
+                                <input id="DryRunSendNotifications" type="checkbox" is="emby-checkbox" />
+                                <span>Dry run: send notifications (prefixed with [DRY RUN])</span>
+                            </label>
+                            <div class="fieldDescription checkboxFieldDescription">Useful for verifying notification channels without stopping real streams.</div>
+                        </div>
+
+                        <div class="checkboxContainer checkboxContainer-withDescription">
+                            <label class="emby-checkbox-label">
+                                <input id="VerboseLogging" type="checkbox" is="emby-checkbox" />
+                                <span>Verbose logging</span>
+                            </label>
+                            <div class="fieldDescription checkboxFieldDescription">Log ongoing paused duration on every check interval.</div>
+                        </div>
+                    </div>
+
+                    <!-- Media Types & Live TV -->
+                    <div class="pt-card">
+                        <h2 class="sectionTitle">Media Types &amp; Live TV</h2>
+                        <div class="pt-row-grid">
+                            <label class="emby-checkbox-label">
+                                <input id="MonitorMovies" type="checkbox" is="emby-checkbox" />
+                                <span>Movies</span>
+                            </label>
+                            <label class="emby-checkbox-label">
+                                <input id="MonitorEpisodes" type="checkbox" is="emby-checkbox" />
+                                <span>TV Episodes</span>
+                            </label>
+                            <label class="emby-checkbox-label">
+                                <input id="MonitorOtherVideos" type="checkbox" is="emby-checkbox" />
+                                <span>Other Videos (Home Video, Music Video, etc.)</span>
+                            </label>
+                            <label class="emby-checkbox-label">
+                                <input id="MonitorLiveTv" type="checkbox" is="emby-checkbox" />
+                                <span>Live TV</span>
+                            </label>
+                            <label class="emby-checkbox-label">
+                                <input id="MonitorAudio" type="checkbox" is="emby-checkbox" />
+                                <span>Audio</span>
+                            </label>
+                            <label class="emby-checkbox-label">
+                                <input id="MonitorOtherMedia" type="checkbox" is="emby-checkbox" />
+                                <span>Other Media</span>
+                            </label>
+                        </div>
+
+                        <div class="inputContainer" style="margin-top: 1em;">
+                            <label class="inputLabel inputLabelUnfocused" for="LiveTvPauseLimitSeconds">Live TV Pause Limit Override (seconds)</label>
+                            <input id="LiveTvPauseLimitSeconds" type="number" min="0" step="1" is="emby-input" />
+                            <div class="fieldDescription">Set &gt; 0 to apply a separate (e.g. shorter) limit for paused Live TV streams to free tuner slots. Set 0 to use the standard limit.</div>
+                        </div>
+                    </div>
+
+                    <!-- On-Screen Client Messages -->
+                    <div class="pt-card">
+                        <h2 class="sectionTitle">On-Screen Client Messages</h2>
+                        <div class="fieldDescription" style="margin-bottom: 1em;">
+                            Supported placeholders: <code>{user}</code>, <code>{item}</code>, <code>{device}</code>, <code>{client}</code>, <code>{elapsed}</code>, <code>{elapsed_min}</code>, <code>{remaining}</code>, <code>{limit}</code>, <code>{server}</code>, <code>{media_type}</code>, <code>{play_method}</code>.
+                        </div>
+
+                        <div class="checkboxContainer">
+                            <label class="emby-checkbox-label">
+                                <input id="EnableWarningMessage" type="checkbox" is="emby-checkbox" />
+                                <span>Send warning message to client before stopping</span>
+                            </label>
+                        </div>
+                        <div class="pt-row-grid">
+                            <div class="inputContainer">
+                                <label class="inputLabel inputLabelUnfocused" for="WarningLeadSeconds">Warn Before Timeout (seconds)</label>
+                                <input id="WarningLeadSeconds" type="number" min="1" step="1" is="emby-input" />
+                            </div>
+                            <div class="inputContainer">
+                                <label class="inputLabel inputLabelUnfocused" for="WarningMessageTimeoutMs">Display Duration (ms)</label>
+                                <input id="WarningMessageTimeoutMs" type="number" min="1000" step="500" is="emby-input" />
+                            </div>
+                        </div>
+                        <div class="pt-row-grid">
+                            <div class="inputContainer">
+                                <label class="inputLabel inputLabelUnfocused" for="WarningMessageHeader">Warning Header</label>
+                                <input id="WarningMessageHeader" type="text" is="emby-input" />
+                            </div>
+                            <div class="inputContainer">
+                                <label class="inputLabel inputLabelUnfocused" for="WarningMessageText">Warning Text</label>
+                                <input id="WarningMessageText" type="text" is="emby-input" />
+                            </div>
+                        </div>
+
+                        <hr style="border: 0; border-top: 1px solid rgba(255,255,255,0.1); margin: 1.25em 0;" />
+
+                        <div class="checkboxContainer">
+                            <label class="emby-checkbox-label">
+                                <input id="EnableStopMessage" type="checkbox" is="emby-checkbox" />
+                                <span>Send message to client when playback is stopped</span>
+                            </label>
+                        </div>
+                        <div class="pt-row-grid">
+                            <div class="inputContainer">
+                                <label class="inputLabel inputLabelUnfocused" for="StopMessageHeader">Stop Message Header</label>
+                                <input id="StopMessageHeader" type="text" is="emby-input" />
+                            </div>
+                            <div class="inputContainer">
+                                <label class="inputLabel inputLabelUnfocused" for="StopMessageTimeoutMs">Display Duration (ms)</label>
+                                <input id="StopMessageTimeoutMs" type="number" min="1000" step="500" is="emby-input" />
+                            </div>
+                        </div>
+                        <div class="inputContainer">
+                            <label class="inputLabel inputLabelUnfocused" for="StopMessageText">Stop Message Text</label>
+                            <input id="StopMessageText" type="text" is="emby-input" />
+                        </div>
+                    </div>
+
+                    <!-- User / Client / Device Filters -->
+                    <div class="pt-card">
+                        <h2 class="sectionTitle">User, Client &amp; Device Filters</h2>
+                        <div class="fieldDescription" style="margin-bottom: 1em;">Comma- or newline-separated, case-insensitive exact matches.</div>
+
+                        <div class="pt-row-grid">
+                            <div class="selectContainer">
+                                <label class="selectLabel" for="UserFilterMode">User Filter Mode</label>
+                                <select id="UserFilterMode" is="emby-select" class="emby-select-withcolor emby-select">
+                                    <option value="Disabled">Disabled</option>
+                                    <option value="Exclude">Exclude listed users</option>
+                                    <option value="Include">Only include listed users</option>
+                                </select>
+                            </div>
+                            <div class="inputContainer">
+                                <label class="inputLabel inputLabelUnfocused" for="UserFilterList">Users</label>
+                                <input id="UserFilterList" type="text" is="emby-input" placeholder="admin, kids" />
+                            </div>
+                        </div>
+
+                        <div class="pt-row-grid">
+                            <div class="selectContainer">
+                                <label class="selectLabel" for="ClientFilterMode">Client Filter Mode</label>
+                                <select id="ClientFilterMode" is="emby-select" class="emby-select-withcolor emby-select">
+                                    <option value="Disabled">Disabled</option>
+                                    <option value="Exclude">Exclude listed clients</option>
+                                    <option value="Include">Only include listed clients</option>
+                                </select>
+                            </div>
+                            <div class="inputContainer">
+                                <label class="inputLabel inputLabelUnfocused" for="ClientFilterList">Clients</label>
+                                <input id="ClientFilterList" type="text" is="emby-input" placeholder="Jellyfin Web, Jellyfin for Android TV" />
+                            </div>
+                        </div>
+
+                        <div class="pt-row-grid">
+                            <div class="selectContainer">
+                                <label class="selectLabel" for="DeviceFilterMode">Device Filter Mode</label>
+                                <select id="DeviceFilterMode" is="emby-select" class="emby-select-withcolor emby-select">
+                                    <option value="Disabled">Disabled</option>
+                                    <option value="Exclude">Exclude listed devices</option>
+                                    <option value="Include">Only include listed devices</option>
+                                </select>
+                            </div>
+                            <div class="inputContainer">
+                                <label class="inputLabel inputLabelUnfocused" for="DeviceFilterList">Devices</label>
+                                <input id="DeviceFilterList" type="text" is="emby-input" placeholder="Living Room TV, Bedroom Roku" />
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Per-user / Client / Device Timeout Overrides -->
+                    <div class="pt-card">
+                        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5em;">
+                            <h2 class="sectionTitle" style="margin: 0;">Timeout Overrides</h2>
+                            <button id="AddOverrideBtn" is="emby-button" type="button" class="raised emby-button">
+                                <span>Add Override</span>
+                            </button>
+                        </div>
+                        <div class="fieldDescription" style="margin: 0.5em 0 1em 0;">
+                            Precedence: <strong>Device</strong> &rarr; <strong>Client</strong> &rarr; <strong>User</strong> &rarr; <strong>Live TV override</strong> &rarr; <strong>Default Pause Limit</strong>.
+                        </div>
+                        <div id="OverridesContainer"></div>
+                    </div>
+
+                    <!-- Schedule & Quiet Hours -->
+                    <div class="pt-card">
+                        <h2 class="sectionTitle">Schedule &amp; Quiet Hours</h2>
+                        <div class="fieldDescription" style="margin-bottom: 1em;">Uses server local time. Overnight windows (e.g. 23:00 to 07:00) are supported.</div>
+
+                        <div class="checkboxContainer">
+                            <label class="emby-checkbox-label">
+                                <input id="EnableSchedule" type="checkbox" is="emby-checkbox" />
+                                <span>Enable enforcement schedule window</span>
+                            </label>
+                        </div>
+                        <div class="pt-row-grid">
+                            <div class="selectContainer">
+                                <label class="selectLabel" for="ScheduleMode">Schedule Behavior</label>
+                                <select id="ScheduleMode" is="emby-select" class="emby-select-withcolor emby-select">
+                                    <option value="EnforceOnlyDuringWindow">Only enforce during window</option>
+                                    <option value="PauseEnforcementDuringWindow">Pause enforcement during window</option>
+                                </select>
+                            </div>
+                            <div class="inputContainer">
+                                <label class="inputLabel inputLabelUnfocused" for="ScheduleStartTime">Start Time (HH:mm)</label>
+                                <input id="ScheduleStartTime" type="time" is="emby-input" />
+                            </div>
+                            <div class="inputContainer">
+                                <label class="inputLabel inputLabelUnfocused" for="ScheduleEndTime">End Time (HH:mm)</label>
+                                <input id="ScheduleEndTime" type="time" is="emby-input" />
+                            </div>
+                        </div>
+
+                        <hr style="border: 0; border-top: 1px solid rgba(255,255,255,0.1); margin: 1.25em 0;" />
+
+                        <div class="checkboxContainer">
+                            <label class="emby-checkbox-label">
+                                <input id="EnableNotificationQuietHours" type="checkbox" is="emby-checkbox" />
+                                <span>Silence admin notifications during quiet hours</span>
+                            </label>
+                        </div>
+                        <div class="pt-row-grid">
+                            <div class="inputContainer">
+                                <label class="inputLabel inputLabelUnfocused" for="NotificationQuietStart">Quiet Hours Start (HH:mm)</label>
+                                <input id="NotificationQuietStart" type="time" is="emby-input" />
+                            </div>
+                            <div class="inputContainer">
+                                <label class="inputLabel inputLabelUnfocused" for="NotificationQuietEnd">Quiet Hours End (HH:mm)</label>
+                                <input id="NotificationQuietEnd" type="time" is="emby-input" />
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Notifications -->
+                    <div class="pt-card">
+                        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5em;">
+                            <h2 class="sectionTitle" style="margin: 0;">Notifications</h2>
+                            <button id="TestNotificationBtn" is="emby-button" type="button" class="raised emby-button">
+                                <span>Send Test Notification</span>
+                            </button>
+                        </div>
+                        <div class="fieldDescription" style="margin: 0.5em 0 1em 0;">
+                            Save your settings before clicking <strong>Send Test Notification</strong>. Leave a channel's required fields empty to disable it.
+                        </div>
+                        <div id="TestNotificationResults" class="pt-test-results"></div>
+
+                        <div class="pt-row-grid">
+                            <div class="inputContainer">
+                                <label class="inputLabel inputLabelUnfocused" for="HttpTimeoutSeconds">HTTP Timeout (seconds)</label>
+                                <input id="HttpTimeoutSeconds" type="number" min="1" step="1" is="emby-input" required />
+                            </div>
+                            <div class="inputContainer">
+                                <label class="inputLabel inputLabelUnfocused" for="NotificationTitleTemplate">Title Template</label>
+                                <input id="NotificationTitleTemplate" type="text" is="emby-input" />
+                            </div>
+                        </div>
+                        <div class="inputContainer">
+                            <label class="inputLabel inputLabelUnfocused" for="NotificationMessageTemplate">Message Template</label>
+                            <input id="NotificationMessageTemplate" type="text" is="emby-input" />
+                        </div>
+
+                        <!-- ntfy -->
+                        <details class="pt-channel" open>
+                            <summary>ntfy</summary>
+                            <div class="pt-row-grid" style="margin-top: 0.75em;">
+                                <div class="inputContainer">
+                                    <label class="inputLabel inputLabelUnfocused" for="NtfyUrl">Topic URL</label>
+                                    <input id="NtfyUrl" type="url" is="emby-input" placeholder="https://ntfy.sh/your-topic" />
+                                </div>
+                                <div class="selectContainer">
+                                    <label class="selectLabel" for="NtfyPriority">Priority</label>
+                                    <select id="NtfyPriority" is="emby-select" class="emby-select-withcolor emby-select">
+                                        <option value="min">min</option>
+                                        <option value="low">low</option>
+                                        <option value="default">default</option>
+                                        <option value="high">high</option>
+                                        <option value="max">max</option>
+                                    </select>
+                                </div>
+                                <div class="inputContainer">
+                                    <label class="inputLabel inputLabelUnfocused" for="NtfyTags">Tags (optional)</label>
+                                    <input id="NtfyTags" type="text" is="emby-input" placeholder="jellyfin,pause" />
+                                </div>
+                            </div>
+                            <div class="selectContainer">
+                                <label class="selectLabel" for="NtfyAuthMode">Authentication</label>
+                                <select id="NtfyAuthMode" is="emby-select" class="emby-select-withcolor emby-select">
+                                    <option value="None">None</option>
+                                    <option value="Bearer">Bearer Token</option>
+                                    <option value="Basic">Basic Auth</option>
+                                </select>
+                            </div>
+                            <div id="NtfyBearerSection" class="inputContainer" style="display: none;">
+                                <label class="inputLabel inputLabelUnfocused" for="NtfyToken">Bearer Token</label>
+                                <input id="NtfyToken" type="password" is="emby-input" autocomplete="off" />
+                            </div>
+                            <div id="NtfyBasicSection" class="pt-row-grid" style="display: none;">
+                                <div class="inputContainer">
+                                    <label class="inputLabel inputLabelUnfocused" for="NtfyUsername">Username</label>
+                                    <input id="NtfyUsername" type="text" is="emby-input" autocomplete="off" />
+                                </div>
+                                <div class="inputContainer">
+                                    <label class="inputLabel inputLabelUnfocused" for="NtfyPassword">Password</label>
+                                    <input id="NtfyPassword" type="password" is="emby-input" autocomplete="off" />
+                                </div>
+                            </div>
+                            <div class="inputContainer">
+                                <label class="inputLabel inputLabelUnfocused" for="NtfyCustomHeaders">Custom Headers (optional, one Key: Value per line)</label>
+                                <textarea id="NtfyCustomHeaders" class="pt-textarea" placeholder="X-Custom-Header: value"></textarea>
+                            </div>
+                        </details>
+
+                        <!-- Telegram -->
+                        <details class="pt-channel">
+                            <summary>Telegram</summary>
+                            <div class="pt-row-grid" style="margin-top: 0.75em;">
+                                <div class="inputContainer">
+                                    <label class="inputLabel inputLabelUnfocused" for="TelegramBotToken">Bot Token</label>
+                                    <input id="TelegramBotToken" type="password" is="emby-input" autocomplete="off" />
+                                </div>
+                                <div class="inputContainer">
+                                    <label class="inputLabel inputLabelUnfocused" for="TelegramChatId">Chat ID</label>
+                                    <input id="TelegramChatId" type="text" is="emby-input" />
+                                </div>
+                                <div class="inputContainer">
+                                    <label class="inputLabel inputLabelUnfocused" for="TelegramTopicId">Topic ID (optional)</label>
+                                    <input id="TelegramTopicId" type="text" is="emby-input" />
+                                </div>
+                            </div>
+                        </details>
+
+                        <!-- Generic Webhook -->
+                        <details class="pt-channel">
+                            <summary>Generic Webhook / JSON</summary>
+                            <div class="pt-row-grid" style="margin-top: 0.75em;">
+                                <div class="inputContainer">
+                                    <label class="inputLabel inputLabelUnfocused" for="WebhookUrl">Webhook URL</label>
+                                    <input id="WebhookUrl" type="url" is="emby-input" placeholder="https://example.com/webhook" />
+                                </div>
+                                <div class="selectContainer">
+                                    <label class="selectLabel" for="WebhookMethod">HTTP Method</label>
+                                    <select id="WebhookMethod" is="emby-select" class="emby-select-withcolor emby-select">
+                                        <option value="POST">POST</option>
+                                        <option value="PUT">PUT</option>
+                                    </select>
+                                </div>
+                                <div class="inputContainer">
+                                    <label class="inputLabel inputLabelUnfocused" for="WebhookContentType">Content-Type</label>
+                                    <input id="WebhookContentType" type="text" is="emby-input" placeholder="application/json" />
+                                </div>
+                            </div>
+                            <div class="inputContainer">
+                                <label class="inputLabel inputLabelUnfocused" for="WebhookBodyTemplate">Custom Body Template (optional — leave empty for default JSON payload)</label>
+                                <textarea id="WebhookBodyTemplate" class="pt-textarea" placeholder='{"text":"Stopped {item} for {user} on {device}"}'></textarea>
+                            </div>
+                            <div class="inputContainer">
+                                <label class="inputLabel inputLabelUnfocused" for="WebhookHeaders">Custom Headers (optional, one Key: Value per line)</label>
+                                <textarea id="WebhookHeaders" class="pt-textarea" placeholder="Authorization: Bearer your-token"></textarea>
+                            </div>
+                        </details>
+
+                        <!-- Discord -->
+                        <details class="pt-channel">
+                            <summary>Discord</summary>
+                            <div class="inputContainer" style="margin-top: 0.75em;">
+                                <label class="inputLabel inputLabelUnfocused" for="DiscordWebhookUrl">Discord Webhook URL</label>
+                                <input id="DiscordWebhookUrl" type="password" is="emby-input" autocomplete="off" placeholder="https://discord.com/api/webhooks/..." />
+                            </div>
+                        </details>
+
+                        <!-- Gotify -->
+                        <details class="pt-channel">
+                            <summary>Gotify</summary>
+                            <div class="pt-row-grid" style="margin-top: 0.75em;">
+                                <div class="inputContainer">
+                                    <label class="inputLabel inputLabelUnfocused" for="GotifyUrl">Gotify Server URL</label>
+                                    <input id="GotifyUrl" type="url" is="emby-input" placeholder="https://gotify.example.com" />
+                                </div>
+                                <div class="inputContainer">
+                                    <label class="inputLabel inputLabelUnfocused" for="GotifyToken">Application Token</label>
+                                    <input id="GotifyToken" type="password" is="emby-input" autocomplete="off" />
+                                </div>
+                                <div class="inputContainer">
+                                    <label class="inputLabel inputLabelUnfocused" for="GotifyPriority">Priority (0–10)</label>
+                                    <input id="GotifyPriority" type="number" min="0" max="10" step="1" is="emby-input" />
+                                </div>
+                            </div>
+                        </details>
+
+                        <!-- Pushover -->
+                        <details class="pt-channel">
+                            <summary>Pushover</summary>
+                            <div class="pt-row-grid" style="margin-top: 0.75em;">
+                                <div class="inputContainer">
+                                    <label class="inputLabel inputLabelUnfocused" for="PushoverAppToken">App Token</label>
+                                    <input id="PushoverAppToken" type="password" is="emby-input" autocomplete="off" />
+                                </div>
+                                <div class="inputContainer">
+                                    <label class="inputLabel inputLabelUnfocused" for="PushoverUserKey">User Key</label>
+                                    <input id="PushoverUserKey" type="password" is="emby-input" autocomplete="off" />
+                                </div>
+                                <div class="inputContainer">
+                                    <label class="inputLabel inputLabelUnfocused" for="PushoverPriority">Priority (-2 to 2)</label>
+                                    <input id="PushoverPriority" type="number" min="-2" max="2" step="1" is="emby-input" />
+                                </div>
+                                <div class="inputContainer">
+                                    <label class="inputLabel inputLabelUnfocused" for="PushoverDevice">Device (optional)</label>
+                                    <input id="PushoverDevice" type="text" is="emby-input" />
+                                </div>
+                            </div>
+                        </details>
+                    </div>
+
+                    <div>
+                        <button is="emby-button" type="submit" class="raised button-submit block emby-button">
+                            <span>Save</span>
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <script type="text/javascript">
+            (function () {
+                var pluginId = 'd9763fcc-9417-4b2a-a208-30e82e42ed79';
+                var page = document.querySelector('#PauseTimeoutConfigPage');
+                var form = page.querySelector('#PauseTimeoutConfigForm');
+                var overridesContainer = page.querySelector('#OverridesContainer');
+                var refreshTimer = null;
+
+                function val(id) { return page.querySelector('#' + id).value; }
+                function setVal(id, v) { page.querySelector('#' + id).value = v != null ? v : ''; }
+                function checked(id) { return page.querySelector('#' + id).checked; }
+                function setChecked(id, v) { page.querySelector('#' + id).checked = v === true; }
+
+                function parseIntClamped(raw, fallback, min, max) {
+                    var parsed = parseInt(raw, 10);
+                    if (isNaN(parsed)) { return fallback; }
+                    if (min != null && parsed < min) { return min; }
+                    if (max != null && parsed > max) { return max; }
+                    return parsed;
+                }
+
+                function updateNtfyAuthVisibility() {
+                    var mode = val('NtfyAuthMode');
+                    page.querySelector('#NtfyBearerSection').style.display = mode === 'Bearer' ? '' : 'none';
+                    page.querySelector('#NtfyBasicSection').style.display = mode === 'Basic' ? '' : 'none';
+                }
+
+                function addOverrideRow(override) {
+                    var row = document.createElement('div');
+                    row.className = 'pt-override-row';
+
+                    var select = document.createElement('select');
+                    select.className = 'emby-select-withcolor emby-select pt-ov-type';
+                    ['User', 'Client', 'Device'].forEach(function (optVal) {
+                        var opt = document.createElement('option');
+                        opt.value = optVal;
+                        opt.textContent = optVal;
+                        select.appendChild(opt);
+                    });
+                    select.value = (override && override.MatchType) || 'User';
+
+                    var valueInput = document.createElement('input');
+                    valueInput.type = 'text';
+                    valueInput.className = 'emby-input pt-ov-value';
+                    valueInput.placeholder = 'Exact name (case-insensitive)';
+                    valueInput.value = (override && override.MatchValue) || '';
+
+                    var timeoutInput = document.createElement('input');
+                    timeoutInput.type = 'number';
+                    timeoutInput.min = '0';
+                    timeoutInput.step = '1';
+                    timeoutInput.className = 'emby-input pt-ov-timeout';
+                    timeoutInput.placeholder = 'Seconds';
+                    timeoutInput.value = override && override.TimeoutSeconds != null ? override.TimeoutSeconds : 300;
+
+                    var removeBtn = document.createElement('button');
+                    removeBtn.type = 'button';
+                    removeBtn.className = 'raised emby-button';
+                    removeBtn.textContent = 'Remove';
+                    removeBtn.addEventListener('click', function () {
+                        row.remove();
+                    });
+
+                    row.appendChild(select);
+                    row.appendChild(valueInput);
+                    row.appendChild(timeoutInput);
+                    row.appendChild(removeBtn);
+                    overridesContainer.appendChild(row);
+                }
+
+                function readOverrides() {
+                    var result = [];
+                    var rows = overridesContainer.querySelectorAll('.pt-override-row');
+                    rows.forEach(function (row) {
+                        var matchValue = row.querySelector('.pt-ov-value').value.trim();
+                        if (!matchValue) { return; }
+                        result.push({
+                            MatchType: row.querySelector('.pt-ov-type').value,
+                            MatchValue: matchValue,
+                            TimeoutSeconds: parseIntClamped(row.querySelector('.pt-ov-timeout').value, 300, 0)
+                        });
+                    });
+                    return result;
+                }
+
+                function formatDuration(seconds) {
+                    var s = Math.max(0, seconds || 0);
+                    var m = Math.floor(s / 60);
+                    var rem = s % 60;
+                    if (m === 0) { return rem + 's'; }
+                    return m + 'm ' + rem + 's';
+                }
+
+                function makeCell(text) {
+                    var td = document.createElement('td');
+                    td.textContent = text;
+                    return td;
+                }
+
+                function loadSessions() {
+                    var statusEl = page.querySelector('#SessionsStatus');
+                    var tableEl = page.querySelector('#SessionsTable');
+                    var tbody = page.querySelector('#SessionsTableBody');
+
+                    ApiClient.getJSON(ApiClient.getUrl('PauseTimeout/Sessions')).then(function (sessions) {
+                        tbody.textContent = '';
+                        if (!sessions || sessions.length === 0) {
+                            tableEl.style.display = 'none';
+                            statusEl.textContent = 'No paused sessions are currently being tracked.';
+                            return;
+                        }
+
+                        statusEl.textContent = sessions.length + ' tracked paused session(s).';
+                        tableEl.style.display = '';
+
+                        sessions.forEach(function (s) {
+                            var tr = document.createElement('tr');
+                            tr.appendChild(makeCell(s.UserName || 'Unknown'));
+                            tr.appendChild(makeCell(s.ItemName || 'Unknown'));
+                            tr.appendChild(makeCell((s.DeviceName || 'Unknown') + ' (' + (s.Client || 'Unknown') + ')'));
+                            tr.appendChild(makeCell((s.MediaType || 'Unknown') + ' / ' + (s.PlayMethod || 'Unknown')));
+                            tr.appendChild(makeCell(formatDuration(s.ElapsedSeconds) + ' / ' + formatDuration(s.EffectiveLimitSeconds)));
+                            tr.appendChild(makeCell(formatDuration(s.RemainingSeconds)));
+
+                            var flagsTd = document.createElement('td');
+                            if (s.WarningSent) {
+                                var wb = document.createElement('span');
+                                wb.className = 'pt-badge pt-badge-warn';
+                                wb.textContent = 'Warned';
+                                flagsTd.appendChild(wb);
+                            }
+                            if (s.DryRunLogged) {
+                                var db = document.createElement('span');
+                                db.className = 'pt-badge';
+                                db.textContent = 'DryRun';
+                                flagsTd.appendChild(db);
+                            }
+                            tr.appendChild(flagsTd);
+
+                            var actionsTd = document.createElement('td');
+                            var wrap = document.createElement('div');
+                            wrap.className = 'pt-actions';
+
+                            var resetBtn = document.createElement('button');
+                            resetBtn.type = 'button';
+                            resetBtn.className = 'raised emby-button';
+                            resetBtn.textContent = 'Reset Timer';
+                            resetBtn.addEventListener('click', function () {
+                                ApiClient.ajax({
+                                    type: 'POST',
+                                    url: ApiClient.getUrl('PauseTimeout/Sessions/' + encodeURIComponent(s.SessionId) + '/Reset')
+                                }).then(loadSessions).catch(loadSessions);
+                            });
+
+                            var stopBtn = document.createElement('button');
+                            stopBtn.type = 'button';
+                            stopBtn.className = 'raised emby-button';
+                            stopBtn.textContent = 'Stop Now';
+                            stopBtn.addEventListener('click', function () {
+                                ApiClient.ajax({
+                                    type: 'POST',
+                                    url: ApiClient.getUrl('PauseTimeout/Sessions/' + encodeURIComponent(s.SessionId) + '/Stop')
+                                }).then(loadSessions).catch(loadSessions);
+                            });
+
+                            wrap.appendChild(resetBtn);
+                            wrap.appendChild(stopBtn);
+                            actionsTd.appendChild(wrap);
+                            tr.appendChild(actionsTd);
+
+                            tbody.appendChild(tr);
+                        });
+                    }).catch(function () {
+                        statusEl.textContent = 'Unable to load active paused sessions (check server logs).';
+                        tableEl.style.display = 'none';
+                    });
+                }
+
+                function configureAutoRefresh() {
+                    if (refreshTimer) {
+                        clearInterval(refreshTimer);
+                        refreshTimer = null;
+                    }
+                    if (checked('AutoRefreshSessions')) {
+                        refreshTimer = setInterval(loadSessions, 5000);
+                    }
+                }
+
+                function loadConfig() {
+                    Dashboard.showLoadingMsg();
+                    ApiClient.getPluginConfiguration(pluginId).then(function (c) {
+                        // Core
+                        setVal('PauseLimitSeconds', c.PauseLimitSeconds != null ? c.PauseLimitSeconds : 180);
+                        setVal('PollIntervalSeconds', c.PollIntervalSeconds != null ? c.PollIntervalSeconds : 15);
+                        setChecked('OnlyTranscoding', c.OnlyTranscoding === true);
+                        setChecked('DryRun', c.DryRun === true);
+                        setChecked('DryRunLogOncePerPause', c.DryRunLogOncePerPause !== false);
+                        setChecked('DryRunSendNotifications', c.DryRunSendNotifications === true);
+                        setChecked('VerboseLogging', c.VerboseLogging === true);
+                        setVal('HttpTimeoutSeconds', c.HttpTimeoutSeconds != null ? c.HttpTimeoutSeconds : 15);
+
+                        // Media types
+                        setChecked('MonitorMovies', c.MonitorMovies !== false);
+                        setChecked('MonitorEpisodes', c.MonitorEpisodes !== false);
+                        setChecked('MonitorOtherVideos', c.MonitorOtherVideos !== false);
+                        setChecked('MonitorLiveTv', c.MonitorLiveTv !== false);
+                        setChecked('MonitorAudio', c.MonitorAudio === true);
+                        setChecked('MonitorOtherMedia', c.MonitorOtherMedia === true);
+                        setVal('LiveTvPauseLimitSeconds', c.LiveTvPauseLimitSeconds != null ? c.LiveTvPauseLimitSeconds : 0);
+
+                        // On-screen messages
+                        setChecked('EnableWarningMessage', c.EnableWarningMessage === true);
+                        setVal('WarningLeadSeconds', c.WarningLeadSeconds != null ? c.WarningLeadSeconds : 60);
+                        setVal('WarningMessageHeader', c.WarningMessageHeader || 'Pause Timeout');
+                        setVal('WarningMessageText', c.WarningMessageText || 'Playback will stop in {remaining}s due to inactivity.');
+                        setVal('WarningMessageTimeoutMs', c.WarningMessageTimeoutMs != null ? c.WarningMessageTimeoutMs : 10000);
+
+                        setChecked('EnableStopMessage', c.EnableStopMessage === true);
+                        setVal('StopMessageHeader', c.StopMessageHeader || 'Playback Stopped');
+                        setVal('StopMessageText', c.StopMessageText || 'Playback was stopped after being paused for {elapsed_min}m.');
+                        setVal('StopMessageTimeoutMs', c.StopMessageTimeoutMs != null ? c.StopMessageTimeoutMs : 10000);
+
+                        // Filters
+                        setVal('UserFilterMode', c.UserFilterMode || 'Disabled');
+                        setVal('UserFilterList', c.UserFilterList || '');
+                        setVal('ClientFilterMode', c.ClientFilterMode || 'Disabled');
+                        setVal('ClientFilterList', c.ClientFilterList || '');
+                        setVal('DeviceFilterMode', c.DeviceFilterMode || 'Disabled');
+                        setVal('DeviceFilterList', c.DeviceFilterList || '');
+
+                        // Overrides
+                        overridesContainer.textContent = '';
+                        (c.TimeoutOverrides || []).forEach(addOverrideRow);
+
+                        // Schedule & quiet hours
+                        setChecked('EnableSchedule', c.EnableSchedule === true);
+                        setVal('ScheduleMode', c.ScheduleMode || 'EnforceOnlyDuringWindow');
+                        setVal('ScheduleStartTime', c.ScheduleStartTime || '23:00');
+                        setVal('ScheduleEndTime', c.ScheduleEndTime || '07:00');
+                        setChecked('EnableNotificationQuietHours', c.EnableNotificationQuietHours === true);
+                        setVal('NotificationQuietStart', c.NotificationQuietStart || '23:00');
+                        setVal('NotificationQuietEnd', c.NotificationQuietEnd || '07:00');
+
+                        // Notification templates
+                        setVal('NotificationTitleTemplate', c.NotificationTitleTemplate || '{server} Jellyfin Stop');
+                        setVal('NotificationMessageTemplate', c.NotificationMessageTemplate || "Stopped '{item}' for {user} on {device} ({client}) after pausing for {elapsed_min}m ({elapsed}s).");
+
+                        // ntfy
+                        setVal('NtfyUrl', c.NtfyUrl || '');
+                        setVal('NtfyPriority', c.NtfyPriority || 'default');
+                        setVal('NtfyTags', c.NtfyTags || '');
+                        setVal('NtfyAuthMode', c.NtfyAuthMode || 'None');
+                        setVal('NtfyToken', c.NtfyToken || '');
+                        setVal('NtfyUsername', c.NtfyUsername || '');
+                        setVal('NtfyPassword', c.NtfyPassword || '');
+                        setVal('NtfyCustomHeaders', c.NtfyCustomHeaders || '');
+                        updateNtfyAuthVisibility();
+
+                        // Telegram
+                        setVal('TelegramBotToken', c.TelegramBotToken || '');
+                        setVal('TelegramChatId', c.TelegramChatId || '');
+                        setVal('TelegramTopicId', c.TelegramTopicId || '');
+
+                        // Webhook
+                        setVal('WebhookUrl', c.WebhookUrl || '');
+                        setVal('WebhookMethod', c.WebhookMethod || 'POST');
+                        setVal('WebhookContentType', c.WebhookContentType || 'application/json');
+                        setVal('WebhookBodyTemplate', c.WebhookBodyTemplate || '');
+                        setVal('WebhookHeaders', c.WebhookHeaders || '');
+
+                        // Discord
+                        setVal('DiscordWebhookUrl', c.DiscordWebhookUrl || '');
+
+                        // Gotify
+                        setVal('GotifyUrl', c.GotifyUrl || '');
+                        setVal('GotifyToken', c.GotifyToken || '');
+                        setVal('GotifyPriority', c.GotifyPriority != null ? c.GotifyPriority : 5);
+
+                        // Pushover
+                        setVal('PushoverAppToken', c.PushoverAppToken || '');
+                        setVal('PushoverUserKey', c.PushoverUserKey || '');
+                        setVal('PushoverPriority', c.PushoverPriority != null ? c.PushoverPriority : 0);
+                        setVal('PushoverDevice', c.PushoverDevice || '');
+
+                        Dashboard.hideLoadingMsg();
+                    }).catch(function () {
+                        Dashboard.hideLoadingMsg();
+                    });
+                }
+
+                function sendTestNotification() {
+                    var resultsEl = page.querySelector('#TestNotificationResults');
+                    resultsEl.textContent = 'Sending test notification...';
+
+                    ApiClient.ajax({
+                        type: 'POST',
+                        url: ApiClient.getUrl('PauseTimeout/TestNotification'),
+                        dataType: 'json'
+                    }).then(function (res) {
+                        resultsEl.textContent = '';
+                        if (!res || !res.AnyAttempted) {
+                            resultsEl.textContent = 'No notification channels are configured (or save settings first).';
+                            return;
+                        }
+                        res.Results.forEach(function (r) {
+                            var badge = document.createElement('span');
+                            badge.className = 'pt-badge ' + (r.Success ? 'pt-badge-ok' : 'pt-badge-err');
+                            badge.textContent = r.Channel + ': ' + (r.Success ? 'OK' : (r.Error || 'Failed'));
+                            resultsEl.appendChild(badge);
+                        });
+                    }).catch(function () {
+                        resultsEl.textContent = 'Test notification request failed (see Jellyfin logs).';
+                    });
+                }
+
+                page.querySelector('#NtfyAuthMode').addEventListener('change', updateNtfyAuthVisibility);
+                page.querySelector('#AddOverrideBtn').addEventListener('click', function () { addOverrideRow(); });
+                page.querySelector('#RefreshSessionsBtn').addEventListener('click', loadSessions);
+                page.querySelector('#AutoRefreshSessions').addEventListener('change', configureAutoRefresh);
+                page.querySelector('#TestNotificationBtn').addEventListener('click', sendTestNotification);
+
+                page.addEventListener('pageshow', function () {
+                    loadConfig();
+                    loadSessions();
+                    configureAutoRefresh();
+                });
+
+                page.addEventListener('pagehide', function () {
+                    if (refreshTimer) {
+                        clearInterval(refreshTimer);
+                        refreshTimer = null;
+                    }
+                });
+
+                form.addEventListener('submit', function (e) {
+                    e.preventDefault();
+                    Dashboard.showLoadingMsg();
+
+                    ApiClient.getPluginConfiguration(pluginId).then(function (c) {
+                        // Core
+                        c.PauseLimitSeconds = parseIntClamped(val('PauseLimitSeconds'), 180, 0);
+                        c.PollIntervalSeconds = parseIntClamped(val('PollIntervalSeconds'), 15, 5);
+                        c.OnlyTranscoding = checked('OnlyTranscoding');
+                        c.DryRun = checked('DryRun');
+                        c.DryRunLogOncePerPause = checked('DryRunLogOncePerPause');
+                        c.DryRunSendNotifications = checked('DryRunSendNotifications');
+                        c.VerboseLogging = checked('VerboseLogging');
+                        c.HttpTimeoutSeconds = parseIntClamped(val('HttpTimeoutSeconds'), 15, 1);
+
+                        // Media types
+                        c.MonitorMovies = checked('MonitorMovies');
+                        c.MonitorEpisodes = checked('MonitorEpisodes');
+                        c.MonitorOtherVideos = checked('MonitorOtherVideos');
+                        c.MonitorLiveTv = checked('MonitorLiveTv');
+                        c.MonitorAudio = checked('MonitorAudio');
+                        c.MonitorOtherMedia = checked('MonitorOtherMedia');
+                        c.LiveTvPauseLimitSeconds = parseIntClamped(val('LiveTvPauseLimitSeconds'), 0, 0);
+
+                        // On-screen messages
+                        c.EnableWarningMessage = checked('EnableWarningMessage');
+                        c.WarningLeadSeconds = parseIntClamped(val('WarningLeadSeconds'), 60, 1);
+                        c.WarningMessageHeader = val('WarningMessageHeader').trim();
+                        c.WarningMessageText = val('WarningMessageText').trim();
+                        c.WarningMessageTimeoutMs = parseIntClamped(val('WarningMessageTimeoutMs'), 10000, 1000);
+
+                        c.EnableStopMessage = checked('EnableStopMessage');
+                        c.StopMessageHeader = val('StopMessageHeader').trim();
+                        c.StopMessageText = val('StopMessageText').trim();
+                        c.StopMessageTimeoutMs = parseIntClamped(val('StopMessageTimeoutMs'), 10000, 1000);
+
+                        // Filters
+                        c.UserFilterMode = val('UserFilterMode');
+                        c.UserFilterList = val('UserFilterList').trim();
+                        c.ClientFilterMode = val('ClientFilterMode');
+                        c.ClientFilterList = val('ClientFilterList').trim();
+                        c.DeviceFilterMode = val('DeviceFilterMode');
+                        c.DeviceFilterList = val('DeviceFilterList').trim();
+
+                        // Overrides
+                        c.TimeoutOverrides = readOverrides();
+
+                        // Schedule & quiet hours
+                        c.EnableSchedule = checked('EnableSchedule');
+                        c.ScheduleMode = val('ScheduleMode');
+                        c.ScheduleStartTime = val('ScheduleStartTime') || '23:00';
+                        c.ScheduleEndTime = val('ScheduleEndTime') || '07:00';
+                        c.EnableNotificationQuietHours = checked('EnableNotificationQuietHours');
+                        c.NotificationQuietStart = val('NotificationQuietStart') || '23:00';
+                        c.NotificationQuietEnd = val('NotificationQuietEnd') || '07:00';
+
+                        // Notification templates
+                        c.NotificationTitleTemplate = val('NotificationTitleTemplate').trim();
+                        c.NotificationMessageTemplate = val('NotificationMessageTemplate').trim();
+
+                        // ntfy
+                        c.NtfyUrl = val('NtfyUrl').trim();
+                        c.NtfyPriority = val('NtfyPriority') || 'default';
+                        c.NtfyTags = val('NtfyTags').trim();
+                        c.NtfyAuthMode = val('NtfyAuthMode');
+                        c.NtfyToken = val('NtfyToken').trim();
+                        c.NtfyUsername = val('NtfyUsername').trim();
+                        c.NtfyPassword = val('NtfyPassword');
+                        c.NtfyCustomHeaders = val('NtfyCustomHeaders').trim();
+
+                        // Telegram
+                        c.TelegramBotToken = val('TelegramBotToken').trim();
+                        c.TelegramChatId = val('TelegramChatId').trim();
+                        c.TelegramTopicId = val('TelegramTopicId').trim();
+
+                        // Webhook
+                        c.WebhookUrl = val('WebhookUrl').trim();
+                        c.WebhookMethod = val('WebhookMethod') || 'POST';
+                        c.WebhookContentType = val('WebhookContentType').trim() || 'application/json';
+                        c.WebhookBodyTemplate = val('WebhookBodyTemplate').trim();
+                        c.WebhookHeaders = val('WebhookHeaders').trim();
+
+                        // Discord
+                        c.DiscordWebhookUrl = val('DiscordWebhookUrl').trim();
+
+                        // Gotify
+                        c.GotifyUrl = val('GotifyUrl').trim();
+                        c.GotifyToken = val('GotifyToken').trim();
+                        c.GotifyPriority = parseIntClamped(val('GotifyPriority'), 5, 0, 10);
+
+                        // Pushover
+                        c.PushoverAppToken = val('PushoverAppToken').trim();
+                        c.PushoverUserKey = val('PushoverUserKey').trim();
+                        c.PushoverPriority = parseIntClamped(val('PushoverPriority'), 0, -2, 2);
+                        c.PushoverDevice = val('PushoverDevice').trim();
+
+                        ApiClient.updatePluginConfiguration(pluginId, c).then(function (result) {
+                            Dashboard.processPluginConfigurationUpdateResult(result);
+                        }).catch(function () {
+                            Dashboard.hideLoadingMsg();
+                        });
+                    }).catch(function () {
+                        Dashboard.hideLoadingMsg();
+                    });
+
+                    return false;
+                });
+            })();
+        </script>
+    </div>
+</body>
+</html>
