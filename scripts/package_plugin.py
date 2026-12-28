@@ -18,16 +18,16 @@ import urllib.request
 import zipfile
 
 
-VERSION_RE = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)(?:\.(\d+))?$")
+VERSION_RE = re.compile(r"^v?(\d+)\.(\d+)(?:\.(\d+))?(?:\.(\d+))?$")
 
 
 def normalize_version(raw: str) -> str:
-    """Normalize a tag/version like 'v1.1.0' or '1.1.0.0' into a 4-part Jellyfin version."""
+    """Normalize a tag/version like 'v0.1', 'v1.1.0', or '1.1.0.0' into a 4-part Jellyfin version."""
     match = VERSION_RE.match(raw.strip())
     if not match:
-        raise ValueError(f"Unsupported version format: '{raw}'. Expected X.Y.Z or X.Y.Z.W.")
+        raise ValueError(f"Unsupported version format: '{raw}'. Expected X.Y, X.Y.Z, or X.Y.Z.W.")
     major, minor, patch, build = match.groups()
-    return f"{major}.{minor}.{patch}.{build or '0'}"
+    return f"{major}.{minor}.{patch or '0'}.{build or '0'}"
 
 
 def parse_build_yaml(path: pathlib.Path) -> dict[str, object]:
