@@ -312,7 +312,7 @@ public sealed partial class PauseTimeoutService : BackgroundService
                             {
                                 var dryTitle = "[DRY RUN] " + BuildNotificationTitle(config, context);
                                 var dryMessage = BuildNotificationMessage(config, context);
-                                await _notificationService.NotifyAllAsync(config, dryTitle, dryMessage, cancellationToken).ConfigureAwait(false);
+                                await _notificationService.NotifyAllAsync(config, dryTitle, dryMessage, context, cancellationToken).ConfigureAwait(false);
                             }
 
                             lock (existing)
@@ -356,7 +356,7 @@ public sealed partial class PauseTimeoutService : BackgroundService
                             {
                                 var title = BuildNotificationTitle(config, context);
                                 var message = BuildNotificationMessage(config, context);
-                                await _notificationService.NotifyAllAsync(config, title, message, cancellationToken).ConfigureAwait(false);
+                                await _notificationService.NotifyAllAsync(config, title, message, context, cancellationToken).ConfigureAwait(false);
                             }
                             else if (verbose)
                             {

@@ -23,16 +23,13 @@ public sealed class NotificationService
     private static readonly HashSet<string> ValidNtfyPriorities = new(StringComparer.OrdinalIgnoreCase)
     {
         "min",
-        "low",// ... existing code ...
-public async Task<IActionResult> PauseMedia(int itemId, CancellationToken cancellationToken = default)
-{
-    // Your implementation here
-}
-// ... rest of the file ...
+        "low",
         "default",
         "high",
         "max"
     };
+
+    private static readonly char[] InvalidBotTokenChars = ['/', '?', '#', ' ', '\t', '\r', '\n'];
 
     private readonly IHttpClientFactory _httpClientFactory;
     private readonly ILogger<NotificationService> _logger;
@@ -175,7 +172,7 @@ public async Task<IActionResult> PauseMedia(int itemId, CancellationToken cancel
             return null;
         }
 
-        if (botToken.AsSpan().IndexOfAny('/', '?', '#', ' ', '\t', '\r', '\n') >= 0)
+        if (botToken.AsSpan().IndexOfAny(InvalidBotTokenChars) >= 0)
         {
             _logger.LogWarning("Invalid Telegram bot token format. Skipping Telegram notification.");
             return Fail("Telegram", "Invalid bot token format.");

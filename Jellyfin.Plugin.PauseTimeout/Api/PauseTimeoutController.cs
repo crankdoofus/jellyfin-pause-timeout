@@ -114,7 +114,7 @@ public sealed class PauseTimeoutController : ControllerBase
         var title = "[TEST] " + TemplateFormatter.Format(titleTemplate, context);
         var message = TemplateFormatter.Format(messageTemplate, context);
 
-        var results = await _notificationService.NotifyAllAsync(config, title, message, cancellationToken).ConfigureAwait(false);
+        var results = await _notificationService.NotifyAllAsync(config, title, message, context, cancellationToken).ConfigureAwait(false);
 
         return Ok(new TestNotificationResponse
         {

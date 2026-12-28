@@ -1,11 +1,4 @@
-// ... existing code ...
-if (text.IndexOfAny(new char[] { 'a', 'b', 'c' }) != -1 ||
-    text.IndexOfAny(new char[] { 'd', 'e', 'f' }) != -1 ||
-    text.IndexOfAny(new char[] { 'g', 'h', 'i' }) != -1)
-{
-    // Your implementation here
-}
-// ... rest of the file ...<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
